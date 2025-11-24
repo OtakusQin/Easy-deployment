@@ -1,0 +1,13 @@
+# 基础镜像
+FROM flink:1.19.0
+
+# 创建目录
+RUN mkdir -p /opt/flink/sql
+
+# 4 个依赖 Jar 包到 Flink 的 lib 目录
+COPY lib/*.jar /opt/flink/lib/
+
+COPY job/*.jar /opt/flink/sql/
+# SQL 作业
+COPY sql/alllogdll20251104.sql /opt/flink/sql/
+

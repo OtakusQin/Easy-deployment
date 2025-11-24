@@ -1,0 +1,139 @@
+version: "3"
+services:
+  # ------------------- 原有 Kafka 节点配置 (保持不变) -------------------
+  kafka1:
+    image: 'bitnami/kafka:3.8.0'
+    restart: unless-stopped
+    container_name: kafka1
+    environment:
+      - KAFKA_HEAP_OPTS=-Xmx1024m -Xms1024m
+      - KAFKA_ENABLE_KRAFT=yes
+      - KAFKA_CFG_PROCESS_ROLES=broker,controller
+      - KAFKA_CFG_CONTROLLER_LISTENER_NAMES=CONTROLLER
+      - KAFKA_CFG_LISTENERS=PLAINTEXT://:9092,CONTROLLER://:9093
+      - KAFKA_CFG_LISTENER_SECURITY_PROTOCOL_MAP=CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      - KAFKA_CFG_ADVERTISED_LISTENERS=PLAINTEXT://172.17.0.1:19092
+      - KAFKA_BROKER_ID=1
+      - KAFKA_CFG_NODE_ID=1
+      - KAFKA_KRAFT_CLUSTER_ID=jkUlhzQmQkic54LMxrB1oV
+      - KAFKA_CFG_CONTROLLER_QUORUM_VOTERS=1@kafka1:9093,2@kafka2:9093,3@kafka3:9093
+      - ALLOW_PLAINTEXT_LISTENER=yes
+      - TZ=Asia/Shanghai
+    ports:
+      - "19092:9092"
+    networks:
+      kafka:
+        aliases:
+          - kafka
+
+  kafka2:
+    image: 'bitnami/kafka:3.8.0'
+    restart: unless-stopped
+    container_name: kafka2
+    environment:
+      - KAFKA_HEAP_OPTS=-Xmx1024m -Xms1024m
+      - KAFKA_ENABLE_KRAFT=yes
+      - KAFKA_CFG_PROCESS_ROLES=broker,controller
+      - KAFKA_CFG_CONTROLLER_LISTENER_NAMES=CONTROLLER
+      - KAFKA_CFG_LISTENERS=PLAINTEXT://:9092,CONTROLLER://:9093
+      - KAFKA_CFG_LISTENER_SECURITY_PROTOCOL_MAP=CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      - KAFKA_CFG_ADVERTISED_LISTENERS=PLAINTEXT://172.17.0.1:29092
+      - KAFKA_BROKER_ID=2
+      - KAFKA_CFG_NODE_ID=2
+      - KAFKA_KRAFT_CLUSTER_ID=jkUlhzQmQkic54LMxrB1oV
+      - KAFKA_CFG_CONTROLLER_QUORUM_VOTERS=1@kafka1:9093,2@kafka2:9093,3@kafka3:9093
+      - ALLOW_PLAINTEXT_LISTENER=yes
+      - TZ=Asia/Shanghai
+    ports:
+      - "29092:9092"
+    networks:
+      - kafka
+
+  kafka3:
+    image: 'bitnami/kafka:3.8.0'
+    restart: unless-stopped
+    container_name: kafka3
+    environment:
+      - KAFKA_HEAP_OPTS=-Xmx1024m -Xms1024m
+      - KAFKA_ENABLE_KRAFT=yes
+      - KAFKA_CFG_PROCESS_ROLES=broker,controller
+      - KAFKA_CFG_CONTROLLER_LISTENER_NAMES=CONTROLLER
+      - KAFKA_CFG_LISTENERS=PLAINTEXT://:9092,CONTROLLER://:9093
+      - KAFKA_CFG_LISTENER_SECURITY_PROTOCOL_MAP=CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      - KAFKA_CFG_ADVERTISED_LISTENERS=PLAINTEXT://172.17.0.1:39092
+      - KAFKA_BROKER_ID=3
+      - KAFKA_CFG_NODE_ID=3
+      - KAFKA_KRAFT_CLUSTER_ID=jkUlhzQmQkic54LMxrB1oV
+      - KAFKA_CFG_CONTROLLER_QUORUM_VOTERS=1@kafka1:9093,2@kafka2:9093,3@kafka3:9093
+      - ALLOW_PLAINTEXT_LISTENER=yes
+      - TZ=Asia/Shanghai
+    ports:
+      - "39092:9092"
+    networks:
+      - kafka
+
+  # ------------------- 调整后的 Kafka 初始化服务 -------------------
+  kafka-init:
+    image: 'bitnami/kafka:3.8.0'
+    restart: "no"  # 任务完成后自动退出
+    container_name: kafka-init
+    depends_on:
+      - kafka1
+      - kafka2
+      - kafka3
+    environment:
+      - TZ=Asia/Shanghai
+    networks:
+      - kafka
+    command: >
+      sh -c "
+        echo '等待 Kafka 集群启动...'
+        until kafka-topics.sh --bootstrap-server kafka1:9092 --list; do
+          sleep 5
+        done
+        echo 'Kafka 集群已就绪，开始创建 Topic 并设置 1 个月留存时间...'
+
+        # 定义 1 个月的毫秒数（30天）
+        RETENTION_MS=2592000000
+
+        # --- 创建所有常规 Topic + 立即设置留存时间 ---
+        # 每个 Topic 都保持 2 分区、2 副本
+        kafka-topics.sh --bootstrap-server kafka1:9092 --create --topic HttpHitLog --partitions 2 --replication-factor 2 --if-not-exists &&
+        kafka-configs.sh --bootstrap-server kafka1:9092 --entity-type topics --entity-name HttpHitLog --alter --add-config retention.ms=$RETENTION_MS
+
+        kafka-topics.sh --bootstrap-server kafka1:9092 --create --topic Httplogidadd --partitions 2 --replication-factor 2 --if-not-exists &&
+        kafka-configs.sh --bootstrap-server kafka1:9092 --entity-type topics --entity-name Httplogidadd --alter --add-config retention.ms=$RETENTION_MS
+
+        kafka-topics.sh --bootstrap-server kafka1:9092 --create --topic FtpHitLog --partitions 2 --replication-factor 2 --if-not-exists &&
+        kafka-configs.sh --bootstrap-server kafka1:9092 --entity-type topics --entity-name FtpHitLog --alter --add-config retention.ms=$RETENTION_MS
+
+        kafka-topics.sh --bootstrap-server kafka1:9092 --create --topic Ftplogidadd --partitions 2 --replication-factor 2 --if-not-exists &&
+        kafka-configs.sh --bootstrap-server kafka1:9092 --entity-type topics --entity-name Ftplogidadd --alter --add-config retention.ms=$RETENTION_MS
+
+        kafka-topics.sh --bootstrap-server kafka1:9092 --create --topic TransferFile --partitions 2 --replication-factor 2 --if-not-exists &&
+        kafka-configs.sh --bootstrap-server kafka1:9092 --entity-type topics --entity-name TransferFile --alter --add-config retention.ms=$RETENTION_MS
+
+        kafka-topics.sh --bootstrap-server kafka1:9092 --create --topic Filelogidadd --partitions 2 --replication-factor 2 --if-not-exists &&
+        kafka-configs.sh --bootstrap-server kafka1:9092 --entity-type topics --entity-name Filelogidadd --alter --add-config retention.ms=$RETENTION_MS
+
+        kafka-topics.sh --bootstrap-server kafka1:9092 --create --topic EmailHitLog --partitions 2 --replication-factor 2 --if-not-exists &&
+        kafka-configs.sh --bootstrap-server kafka1:9092 --entity-type topics --entity-name EmailHitLog --alter --add-config retention.ms=$RETENTION_MS
+
+        kafka-topics.sh --bootstrap-server kafka1:9092 --create --topic Emaillogidadd --partitions 2 --replication-factor 2 --if-not-exists &&
+        kafka-configs.sh --bootstrap-server kafka1:9092 --entity-type topics --entity-name Emaillogidadd --alter --add-config retention.ms=$RETENTION_MS
+
+        kafka-topics.sh --bootstrap-server kafka1:9092 --create --topic DcmHitLog --partitions 2 --replication-factor 2 --if-not-exists &&
+        kafka-configs.sh --bootstrap-server kafka1:9092 --entity-type topics --entity-name DcmHitLog --alter --add-config retention.ms=$RETENTION_MS
+
+        kafka-topics.sh --bootstrap-server kafka1:9092 --create --topic BlackIpHitLog --partitions 2 --replication-factor 2 --if-not-exists &&
+        kafka-configs.sh --bootstrap-server kafka1:9092 --entity-type topics --entity-name BlackIpHitLog --alter --add-config retention.ms=$RETENTION_MS
+
+        kafka-topics.sh --bootstrap-server kafka1:9092 --create --topic DatabaseHitLog --partitions 2 --replication-factor 2 --if-not-exists &&
+        kafka-configs.sh --bootstrap-server kafka1:9092 --entity-type topics --entity-name DatabaseHitLog --alter --add-config retention.ms=$RETENTION_MS
+
+        echo '所有 Topic 创建完成，且均已设置 1 个月留存时间！'
+      "
+
+networks:
+  kafka:
+    driver: bridge

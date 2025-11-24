@@ -1,0 +1,87 @@
+services:
+
+  jobmanager:
+    image: flink:1.19.0
+    restart: unless-stopped
+    container_name: jobmanager
+    expose:
+      - "6123"
+    ports:
+      - "8081:8081"
+    command: jobmanager
+    environment:
+        - |
+          FLINK_PROPERTIES=
+          jobmanager.rpc.address: jobmanager
+    user: root
+    networks:
+      flink:
+        aliases:
+          - jobmanager
+
+  taskmanager1:
+    image: flink:1.19.0
+    restart: unless-stopped
+    container_name: taskmanager1
+    depends_on:
+      - jobmanager
+    command: taskmanager
+    environment:
+      - |
+        FLINK_PROPERTIES=
+        jobmanager.rpc.address: jobmanager
+        taskmanager.numberOfTaskSlots: 20
+        taskmanager.memory.process.size: 1600m
+    expose:
+      - "6121"
+      - "6122"
+    networks:
+      flink:
+        aliases:
+          - taskmanager1
+          
+  taskmanager2:
+    image: flink:1.19.0
+    restart: unless-stopped
+    container_name: taskmanager2
+    depends_on:
+      - jobmanager
+    command: taskmanager
+    environment:
+      - |
+        FLINK_PROPERTIES=
+        jobmanager.rpc.address: jobmanager
+        taskmanager.numberOfTaskSlots: 20
+        taskmanager.memory.process.size: 1600m
+    expose:
+      - "6121"
+      - "6122"
+    networks:
+      flink:
+        aliases:
+          - taskmanager2
+        
+  taskmanager3:
+    image: flink:1.19.0
+    restart: unless-stopped
+    container_name: taskmanager3
+    depends_on:
+      - jobmanager
+    command: taskmanager
+    environment:
+      - |
+        FLINK_PROPERTIES=
+        jobmanager.rpc.address: jobmanager
+        taskmanager.numberOfTaskSlots: 20
+        taskmanager.memory.process.size: 1600m
+    expose:
+      - "6121"
+      - "6122"
+    networks:
+      flink:
+        aliases:
+          - taskmanager3
+
+networks:
+  flink:
+    driver: bridge
